@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+#
+# Local test of build-deb.sh without bind mounts:
+#   docker build -f Dockerfile.local --build-arg IMAGE=debian:trixie \
+#     --build-arg PGDG=1 --output out/trixie <context>
+# The context holds build-deb.sh, the source tree as source/ and site/,
+# a repository made by assemble.sh (an empty directory when unused;
+# APT=1 enables it).
+ARG IMAGE=debian:trixie
+FROM ${IMAGE} AS build
+ARG PGDG=
+ARG NOCHECK=
+ARG APT=
+ARG VERSION=
+COPY build-deb.sh /build-deb.sh
+COPY site /site
+COPY source /source
+RUN PGDG=${PGDG} NOCHECK=${NOCHECK} VERSION=${VERSION} \
+    APT_URL=${APT:+file:///site} APT_KEY=/site/m-creations.gpg \
+    bash /build-deb.sh /source /out
+FROM scratch
+COPY --from=build /out/ /

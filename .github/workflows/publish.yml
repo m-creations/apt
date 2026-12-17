@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+#
+# Builds the apt repository from the newest releases of the source
+# repositories and deploys it. Keeps no state between runs.
+#
+# Secret: APT_SIGNING_KEY, the armoured signing subkey.
+name: publish
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [packages-released]
+  schedule:
+    - cron: '17 4 * * *'
+concurrency: { group: publish, cancel-in-progress: false }
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the packages
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: ./fetch.sh in
+      - name: Assemble and sign
+        env: { APT_SIGNING_KEY: '${{ secrets.APT_SIGNING_KEY }}' }
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq reprepro
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          ./assemble.sh in site
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - uses: actions/deploy-pages@v5
+
+  smoke:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:bookworm', 'debian:trixie', 'ubuntu:noble', 'ubuntu:resolute']
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install from the published repository
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq \
+            --no-install-recommends ca-certificates curl postgresql-common
+          /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          install -d /etc/apt/keyrings
+          curl -fsSL -o /etc/apt/keyrings/m-creations.gpg \
+            https://apt.m-creations.net/m-creations.gpg
+          codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+          printf 'Types: deb\nURIs: https://apt.m-creations.net\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/m-creations.gpg\n' \
+            "$codename" > /etc/apt/sources.list.d/m-creations.sources
+          apt-get update -q
+          # every package the repository serves for this suite
+          packages=$(apt-get indextargets --format '$(FILENAME)' 'Created-By: Packages' |
+            grep apt.m-creations.net | xargs /usr/lib/apt/apt-helper cat-file |
+            sed -n 's/^Package: //p' | sort -u)
+          echo "$packages"
+          # shellcheck disable=SC2086
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq \
+            --no-install-recommends $packages

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+#
+# Source repository, then the binary packages of it that are published
+# (shell patterns). A package that a repository builds but that is not
+# named here stays out.
+m-creations/h2o-debian    libh2o-evloop-dev
+m-creations/hclo          libhclo libhclo-dev
+m-creations/cl-sesame     libsesame libsesame-dev
+m-creations/sbcl-debian   sbcl sbcl-doc sbcl-source
+m-creations/postgresql-binary-jsonb  postgresql-*-binary-jsonb

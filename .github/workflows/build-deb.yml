@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+#
+# Reusable: builds the Debian packages of the calling repository for
+# every suite and architecture and, on a tag, attaches them to the
+# release of that tag.
+name: build-deb
+on:
+  workflow_call:
+    inputs:
+      prepare:
+        description: >-
+          Command that writes the Debian source tree into the directory
+          given as its argument; empty when the repository itself is
+          the source tree.
+        type: string
+        default: ''
+      pgdg:
+        description: Enable the PostgreSQL apt repository in the build.
+        type: boolean
+        default: false
+      version-from-tag:
+        description: The tag is the upstream version of the packages.
+        type: boolean
+        default: false
+      apt:
+        description: Enable apt.m-creations.net in the build.
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:bookworm', 'debian:trixie', 'ubuntu:noble', 'ubuntu:resolute']
+        arch:
+          - { runner: ubuntu-24.04, name: amd64 }
+          - { runner: ubuntu-24.04-arm, name: arm64 }
+    runs-on: ${{ matrix.arch.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq \
+            --no-install-recommends git ca-certificates curl devscripts
+      - uses: actions/checkout@v7
+        with: { path: repository }
+      - uses: actions/checkout@v7
+        with: { repository: m-creations/apt, path: apt }
+      - name: Source tree
+        run: |
+          if [ -n "${{ inputs.prepare }}" ]; then
+            ( cd repository && ${{ inputs.prepare }} "$GITHUB_WORKSPACE/source" )
+          else
+            cp -a repository source && rm -rf source/.git
+          fi
+      - name: Build
+        env:
+          PGDG: ${{ inputs.pgdg && '1' || '' }}
+          APT_URL: ${{ inputs.apt && 'https://apt.m-creations.net' || '' }}
+          APT_KEY: /tmp/m-creations.gpg
+          VERSION: ${{ inputs.version-from-tag && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          if [ -n "$APT_URL" ]; then
+            curl -fsSL -o "$APT_KEY" "$APT_URL/m-creations.gpg"
+          fi
+          apt/build-deb.sh source out
+      - id: name
+        run: echo "name=$(echo '${{ matrix.image }}' | tr ':' '-')-${{ matrix.arch.name }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-${{ steps.name.outputs.name }}
+          path: out/*.deb
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: out, merge-multiple: true }
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" out/*.deb --clobber

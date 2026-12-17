@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+
+Origin: m-creations
+Label: m-creations
+Codename: bookworm
+Architectures: amd64 arm64
+Components: main
+Description: packages of m-creations GmbH for bookworm
+SignWith: yes
+
+Origin: m-creations
+Label: m-creations
+Codename: trixie
+Architectures: amd64 arm64
+Components: main
+Description: packages of m-creations GmbH for trixie
+SignWith: yes
+
+Origin: m-creations
+Label: m-creations
+Codename: noble
+Architectures: amd64 arm64
+Components: main
+Description: packages of m-creations GmbH for noble
+SignWith: yes
+
+Origin: m-creations
+Label: m-creations
+Codename: resolute
+Architectures: amd64 arm64
+Components: main
+Description: packages of m-creations GmbH for resolute
+SignWith: yes
+

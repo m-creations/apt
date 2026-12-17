@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+#
+# Local test: assembles the repository from in/ with a throwaway key and
+# installs from it in a second stage.
+#   docker build -f Dockerfile.assemble --target install --build-arg TEST_IMAGE=debian:trixie \
+#     --build-arg PACKAGES="libh2o-evloop-dev postgresql-18-binary-jsonb" <context>
+# The context holds this repository's files and the packages as in/.
+ARG TEST_IMAGE=debian:trixie
+FROM debian:trixie AS assemble
+RUN apt-get update -q && apt-get install -yq --no-install-recommends reprepro gnupg
+COPY . /apt
+RUN gpg --batch --passphrase '' --quick-generate-key 'local test <test@example.org>' ed25519 sign 1d \
+ && /apt/assemble.sh /apt/in /site
+FROM ${TEST_IMAGE} AS install
+# not INSTALL: the script of the PostgreSQL repository reads that variable
+ARG PACKAGES
+ARG PGDG=
+COPY --from=assemble /site /site
+RUN apt-get update -q && apt-get install -yq --no-install-recommends ca-certificates \
+ && if [ -n "$PGDG" ]; then apt-get install -yq --no-install-recommends postgresql-common \
+      && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y; fi \
+ && install -D -m 0644 /site/m-creations.gpg /etc/apt/keyrings/m-creations.gpg \
+ && codename=$(. /etc/os-release && echo "$VERSION_CODENAME") \
+ && printf 'Types: deb\nURIs: file:///site\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/m-creations.gpg\n' "$codename" \
+      > /etc/apt/sources.list.d/m-creations.sources \
+ && apt-get update -q && apt-get install -yq --no-install-recommends $PACKAGES \
+ && dpkg -l $PACKAGES | grep ^ii
+
+# docker build --target site --output <directory> gives the repository
+FROM scratch AS site
+COPY --from=assemble /site /

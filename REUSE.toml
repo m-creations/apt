@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: © 2026 m-creations GmbH
+
+version = 1
+
+# the public key of the repository
+[[annotations]]
+path = "m-creations.asc"
+SPDX-FileCopyrightText = "2026 m-creations GmbH"
+SPDX-License-Identifier = "MIT"
