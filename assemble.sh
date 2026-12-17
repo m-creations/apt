@@ -17,13 +17,15 @@ codenames=$(sed -n 's/^Codename: //p' "$here/conf/distributions")
 count=0
 # a repository without packages leaves an empty directory
 shopt -s nullglob
-while read -r repo patterns; do
+while read -r repo rest; do
+  # the patterns are shell patterns for package names, not for files
+  read -ra patterns <<< "$rest"
   [ -d "$in/$repo" ] || { echo "no packages of $repo" >&2; continue; }
   for deb in "$in/$repo"/*.deb; do
     name=$(dpkg-deb -f "$deb" Package)
     version=$(dpkg-deb -f "$deb" Version)
     wanted=
-    for p in $patterns; do
+    for p in "${patterns[@]}"; do
       # shellcheck disable=SC2254
       case $name in $p) wanted=1 ;; esac
     done
